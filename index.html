@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Dashboard ค่าไฟต่อห้อง RN | The Rich Residences Sukhumvit</title>
+  <style>
+    :root {
+      --bg: #0f172a; --card: #111c34; --card2:#17223b; --text:#e5e7eb; --muted:#94a3b8;
+      --line:#24324f; --accent:#38bdf8; --good:#34d399; --bad:#fb7185; --warn:#fbbf24;
+    }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family: Tahoma, Arial, sans-serif; background: linear-gradient(140deg,#081120,#172554 55%,#0f172a); color:var(--text); }
+    header { padding:28px 32px 12px; }
+    h1 { margin:0; font-size: clamp(24px,4vw,42px); letter-spacing:-.02em; }
+    .sub { color:var(--muted); margin-top:8px; }
+    main { padding:18px 32px 40px; max-width:1300px; margin:auto; }
+    .controls { display:flex; gap:12px; flex-wrap:wrap; align-items:center; background:rgba(17,28,52,.86); border:1px solid rgba(148,163,184,.18); padding:14px; border-radius:18px; position:sticky; top:0; z-index:5; backdrop-filter: blur(10px); }
+    select, button { background:#0b1223; color:var(--text); border:1px solid #334155; border-radius:12px; padding:10px 12px; font-size:14px; }
+    button { cursor:pointer; } button.active { background:var(--accent); color:#00111c; border-color:transparent; font-weight:700; }
+    .grid { display:grid; gap:16px; margin-top:16px; }
+    .kpis { grid-template-columns: repeat(4, minmax(0,1fr)); }
+    .charts { grid-template-columns: 2fr 1fr; }
+    .year-split { grid-template-columns: 1fr 1fr; display:none; }
+    .card { background:rgba(17,28,52,.9); border:1px solid rgba(148,163,184,.18); border-radius:22px; padding:18px; box-shadow:0 20px 50px rgba(0,0,0,.25); }
+    .kpi .label { color:var(--muted); font-size:13px; }
+    .kpi .value { font-size:30px; font-weight:800; margin-top:8px; }
+    .kpi .note { margin-top:6px; font-size:13px; color:var(--muted); }
+    h2 { margin:0 0 12px; font-size:18px; }
+    canvas { width:100%; height:380px; display:block; }
+    #barChart { height:380px; }
+    table { width:100%; border-collapse:collapse; font-size:13px; }
+    th, td { padding:9px 8px; border-bottom:1px solid rgba(148,163,184,.14); text-align:right; }
+    th:first-child, td:first-child { text-align:left; }
+    th { color:#bfdbfe; font-weight:700; }
+    .pill { display:inline-flex; padding:4px 8px; border-radius:999px; font-weight:700; font-size:12px; }
+    .up { background:rgba(251,113,133,.18); color:#fecdd3; } .down { background:rgba(52,211,153,.18); color:#bbf7d0; }
+    .footer { color:var(--muted); font-size:12px; margin-top:14px; }
+    @media (max-width: 980px) { .kpis,.charts,.year-split { grid-template-columns:1fr; } header, main { padding-left:16px; padding-right:16px; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Dashboard เปรียบเทียบค่าไฟต่อห้อง (RN)</h1>
+    <div class="sub">The Rich Residences Sukhumvit · ปี 2567 vs 2568 · ข้อมูลปฏิบัติจริงรายเดือน</div>
+  </header>
+  <main>
+    <section class="controls">
+      <label>ประเภทห้อง <select id="roomSelect"></select></label>
+      <button class="active" data-view="selected">กราฟเส้นตามประเภทห้อง</button>
+      <button data-view="average">กราฟเส้นค่าเฉลี่ยรวม</button>
+      <button data-view="all">รวมทุกประเภทห้อง</button>
+    </section>
+    <section class="grid kpis">
+      <div class="card kpi"><div class="label">เฉลี่ยรวมปี 2567</div><div class="value" id="avg67">-</div><div class="note">บาท/RN</div></div>
+      <div class="card kpi"><div class="label">เฉลี่ยรวมปี 2568</div><div class="value" id="avg68">-</div><div class="note">บาท/RN</div></div>
+      <div class="card kpi"><div class="label">YoY เปลี่ยนแปลง</div><div class="value" id="yoy">-</div><div class="note">เทียบค่าเฉลี่ยรวม</div></div>
+      <div class="card kpi"><div class="label">ประเภทห้องเฉลี่ยสูงสุดปี 2568</div><div class="value" id="topType" style="font-size:22px">-</div><div class="note" id="topTypeNote"></div></div>
+    </section>
+    <section class="grid charts" id="mainCharts">
+      <div class="card"><h2 id="lineTitle">กราฟเส้นเปรียบเทียบรายเดือน</h2><canvas id="lineChart" width="900" height="430"></canvas></div>
+      <div class="card"><h2>ค่าเฉลี่ยตามประเภทห้อง</h2><canvas id="barChart" width="460" height="430"></canvas></div>
+    </section>
+    <section class="grid year-split" id="yearSplitCharts">
+      <div class="card"><h2>รวมทุกประเภทห้อง ปี 2567</h2><canvas id="lineChart67" width="620" height="430"></canvas></div>
+      <div class="card"><h2>รวมทุกประเภทห้อง ปี 2568</h2><canvas id="lineChart68" width="620" height="430"></canvas></div>
+    </section>
+    <section class="card" style="margin-top:16px"><h2>ตารางเปรียบเทียบค่าเฉลี่ยรายประเภทห้อง</h2><div style="overflow:auto"><table id="summaryTable"></table></div><div class="footer">หมายเหตุ: 1 Bedroom Premier ปี 2567 มีข้อมูลตั้งแต่ เม.ย.-ธ.ค. จึงคำนวณจากเดือนที่มีข้อมูลเท่านั้น</div></section>
+  </main>
+<script>
+const rows = [{"ปี": 2567, "เดือน": "ม.ค.-67", "1 Bedroom (35m.)": 86.68, "1 Bedroom Premier (35m.)": null, "2 Bedroom (50m.)": 177.16, "2 Bedroom (70m.)": 141.47, "3 Bedroom (82m.)": 462.59, "Avg/Month": 216.97500000000002, "monthShort": "ม.ค."}, {"ปี": 2567, "เดือน": "ก.พ.-67", "1 Bedroom (35m.)": 84.73, "1 Bedroom Premier (35m.)": null, "2 Bedroom (50m.)": 184.69, "2 Bedroom (70m.)": 113.18, "3 Bedroom (82m.)": 376.25, "Avg/Month": 189.7125, "monthShort": "ก.พ."}, {"ปี": 2567, "เดือน": "มี.ค.-67", "1 Bedroom (35m.)": 106.86, "1 Bedroom Premier (35m.)": null, "2 Bedroom (50m.)": 227.41, "2 Bedroom (70m.)": 168.41, "3 Bedroom (82m.)": 424.04, "Avg/Month": 231.68, "monthShort": "มี.ค."}, {"ปี": 2567, "เดือน": "เม.ย.-67", "1 Bedroom (35m.)": 140.7, "1 Bedroom Premier (35m.)": 224, "2 Bedroom (50m.)": 296.25, "2 Bedroom (70m.)": 182.39, "3 Bedroom (82m.)": 468.83, "Avg/Month": 262.434, "monthShort": "เม.ย."}, {"ปี": 2567, "เดือน": "พ.ค.-67", "1 Bedroom (35m.)": 169.21, "1 Bedroom Premier (35m.)": 221.94, "2 Bedroom (50m.)": 257.37, "2 Bedroom (70m.)": 154.13, "3 Bedroom (82m.)": 464.6, "Avg/Month": 253.45, "monthShort": "พ.ค."}, {"ปี": 2567, "เดือน": "มิ.ย.-67", "1 Bedroom (35m.)": 109.68, "1 Bedroom Premier (35m.)": 148.19, "2 Bedroom (50m.)": 250.23, "2 Bedroom (70m.)": 182.41, "3 Bedroom (82m.)": 526.44, "Avg/Month": 243.39000000000001, "monthShort": "มิ.ย."}, {"ปี": 2567, "เดือน": "ก.ค.-67", "1 Bedroom (35m.)": 93.71, "1 Bedroom Premier (35m.)": 100.33, "2 Bedroom (50m.)": 204, "2 Bedroom (70m.)": 159.23, "3 Bedroom (82m.)": 419.73, "Avg/Month": 195.4, "monthShort": "ก.ค."}, {"ปี": 2567, "เดือน": "ส.ค.-67", "1 Bedroom (35m.)": 104.56, "1 Bedroom Premier (35m.)": 111.73, "2 Bedroom (50m.)": 214.01, "2 Bedroom (70m.)": 169.94, "3 Bedroom (82m.)": 438.67, "Avg/Month": 207.782, "monthShort": "ส.ค."}, {"ปี": 2567, "เดือน": "ก.ย.-67", "1 Bedroom (35m.)": 89.57, "1 Bedroom Premier (35m.)": 109.76, "2 Bedroom (50m.)": 208.68, "2 Bedroom (70m.)": 150.74, "3 Bedroom (82m.)": 408.5, "Avg/Month": 193.45, "monthShort": "ก.ย."}, {"ปี": 2567, "เดือน": "ต.ค.-67", "1 Bedroom (35m.)": 89.44, "1 Bedroom Premier (35m.)": 126.8, "2 Bedroom (50m.)": 185.78, "2 Bedroom (70m.)": 169.81, "3 Bedroom (82m.)": 409.38, "Avg/Month": 196.242, "monthShort": "ต.ค."}, {"ปี": 2567, "เดือน": "พ.ย.-67", "1 Bedroom (35m.)": 85.29, "1 Bedroom Premier (35m.)": 121.83, "2 Bedroom (50m.)": 191.66, "2 Bedroom (70m.)": 161.07, "3 Bedroom (82m.)": 383.29, "Avg/Month": 188.628, "monthShort": "พ.ย."}, {"ปี": 2567, "เดือน": "ธ.ค.-67", "1 Bedroom (35m.)": 74.7, "1 Bedroom Premier (35m.)": 99.4, "2 Bedroom (50m.)": 171.92, "2 Bedroom (70m.)": 136.9, "3 Bedroom (82m.)": 303.7, "Avg/Month": 157.32399999999998, "monthShort": "ธ.ค."}, {"ปี": 2568, "เดือน": "ม.ค.-68", "1 Bedroom (35m.)": 66.56, "1 Bedroom Premier (35m.)": 82.4, "2 Bedroom (50m.)": 140.21, "2 Bedroom (70m.)": 119.44, "3 Bedroom (82m.)": 266.82, "Avg/Month": 135.086, "monthShort": "ม.ค."}, {"ปี": 2568, "เดือน": "ก.พ.-68", "1 Bedroom (35m.)": 82.23, "1 Bedroom Premier (35m.)": 90.99, "2 Bedroom (50m.)": 165.47, "2 Bedroom (70m.)": 149.99, "3 Bedroom (82m.)": 341.55, "Avg/Month": 166.046, "monthShort": "ก.พ."}, {"ปี": 2568, "เดือน": "มี.ค.-68", "1 Bedroom (35m.)": 91.45, "1 Bedroom Premier (35m.)": 128.46, "2 Bedroom (50m.)": 197.08, "2 Bedroom (70m.)": 196.5, "3 Bedroom (82m.)": 467.04, "Avg/Month": 216.106, "monthShort": "มี.ค."}, {"ปี": 2568, "เดือน": "เม.ย.-68", "1 Bedroom (35m.)": 114.23, "1 Bedroom Premier (35m.)": 93.27, "2 Bedroom (50m.)": 260.54, "2 Bedroom (70m.)": 197.71, "3 Bedroom (82m.)": 492.52, "Avg/Month": 231.654, "monthShort": "เม.ย."}, {"ปี": 2568, "เดือน": "พ.ค.-68", "1 Bedroom (35m.)": 100.9, "1 Bedroom Premier (35m.)": 71.91, "2 Bedroom (50m.)": 214.07, "2 Bedroom (70m.)": 177.45, "3 Bedroom (82m.)": 210.72, "Avg/Month": 155.01, "monthShort": "พ.ค."}, {"ปี": 2568, "เดือน": "มิ.ย.-68", "1 Bedroom (35m.)": 98.93, "1 Bedroom Premier (35m.)": 134.72, "2 Bedroom (50m.)": 250.41, "2 Bedroom (70m.)": 169.04, "3 Bedroom (82m.)": 390.69, "Avg/Month": 208.75799999999998, "monthShort": "มิ.ย."}, {"ปี": 2568, "เดือน": "ก.ค.-68", "1 Bedroom (35m.)": 96.39, "1 Bedroom Premier (35m.)": 118.35, "2 Bedroom (50m.)": 210.41, "2 Bedroom (70m.)": 179, "3 Bedroom (82m.)": 371.16, "Avg/Month": 195.06199999999998, "monthShort": "ก.ค."}, {"ปี": 2568, "เดือน": "ส.ค.-68", "1 Bedroom (35m.)": 100.02, "1 Bedroom Premier (35m.)": 119.99, "2 Bedroom (50m.)": 201.04, "2 Bedroom (70m.)": 185.58, "3 Bedroom (82m.)": 377.33, "Avg/Month": 196.792, "monthShort": "ส.ค."}, {"ปี": 2568, "เดือน": "ก.ย.-68", "1 Bedroom (35m.)": 78.41, "1 Bedroom Premier (35m.)": 88.97, "2 Bedroom (50m.)": 120.73, "2 Bedroom (70m.)": 145.98, "3 Bedroom (82m.)": 371.44, "Avg/Month": 161.106, "monthShort": "ก.ย."}, {"ปี": 2568, "เดือน": "ต.ค.-68", "1 Bedroom (35m.)": 79.87, "1 Bedroom Premier (35m.)": 111.2, "2 Bedroom (50m.)": 179.92, "2 Bedroom (70m.)": 146.91, "3 Bedroom (82m.)": 357.8, "Avg/Month": 175.14000000000001, "monthShort": "ต.ค."}, {"ปี": 2568, "เดือน": "พ.ย.-68", "1 Bedroom (35m.)": 62.77, "1 Bedroom Premier (35m.)": 142.55, "2 Bedroom (50m.)": 134.78, "2 Bedroom (70m.)": 112.07, "3 Bedroom (82m.)": 287.34, "Avg/Month": 147.902, "monthShort": "พ.ย."}, {"ปี": 2568, "เดือน": "ธ.ค.-68", "1 Bedroom (35m.)": 76.27, "1 Bedroom Premier (35m.)": 116.73, "2 Bedroom (50m.)": 181.05, "2 Bedroom (70m.)": 120.82, "3 Bedroom (82m.)": 335.67, "Avg/Month": 166.108, "monthShort": "ธ.ค."}];
+const roomTypes = ["1 Bedroom (35m.)", "1 Bedroom Premier (35m.)", "2 Bedroom (50m.)", "2 Bedroom (70m.)", "3 Bedroom (82m.)"];
+const months = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+const summary = {"2567": {"overallAvg": 211.2977192982456, "max": 526.44, "min": 74.7, "monthAvg": [216.97500000000002, 189.7125, 231.68, 262.434, 253.45, 243.39000000000001, 195.4, 207.782, 193.45, 196.242, 188.628, 157.32399999999998]}, "2568": {"overallAvg": 179.56416666666667, "max": 492.52, "min": 62.77, "monthAvg": [135.086, 166.046, 216.106, 231.654, 155.01, 208.75799999999998, 195.06199999999998, 196.792, 161.106, 175.14000000000001, 147.902, 166.108]}};
+const avgByType = {"1 Bedroom (35m.)": {"2567": 102.92750000000001, "2568": 87.33583333333333, "yoy": -0.15148203023163567}, "1 Bedroom Premier (35m.)": {"2567": 140.44222222222223, "2568": 108.295, "yoy": -0.22889998259466132}, "2 Bedroom (50m.)": {"2567": 214.09666666666666, "2568": 187.97583333333333, "yoy": -0.12200485761883263}, "2 Bedroom (70m.)": {"2567": 157.47333333333333, "2568": 158.37416666666667, "yoy": 0.0057205452775073344}, "3 Bedroom (82m.)": {"2567": 423.83500000000004, "2568": 355.84, "yoy": -0.1604279967440161}};
+const fmt = n => Number(n).toLocaleString('th-TH', {minimumFractionDigits:2, maximumFractionDigits:2});
+const pct = n => (n*100).toLocaleString('th-TH', {minimumFractionDigits:1, maximumFractionDigits:1})+'%';
+const colors = ['#38bdf8','#f472b6','#fbbf24','#a78bfa','#34d399','#fb7185','#60a5fa','#f97316','#22d3ee','#c084fc'];
+let view='selected';
+const roomSelect=document.getElementById('roomSelect');
+roomTypes.forEach(r=>{ const o=document.createElement('option'); o.value=r; o.textContent=r; roomSelect.appendChild(o); });
+function yearRows(year) { return rows.filter(r=>r['ปี']===year); }
+function getSeriesForRoom(room) { return [{label:'2567', data:yearRows(2567).map(r=>r[room])}, {label:'2568', data:yearRows(2568).map(r=>r[room])}]; }
+function getAvgSeries() { return [{label:'เฉลี่ยรวม 2567', data:summary['2567'].monthAvg}, {label:'เฉลี่ยรวม 2568', data:summary['2568'].monthAvg}]; }
+function getAllRoomSeriesByYear(year) { return roomTypes.map(r=>({label:r, data:yearRows(year).map(x=>x[r])})); }
+function drawLine(canvas, series, title) {
+  const ctx=canvas.getContext('2d'), W=canvas.width, H=canvas.height; ctx.clearRect(0,0,W,H);
+  const isAllRoom = series.length > 3;
+  const pad={l:58,r:28,t:isAllRoom?72:36,b:58};
+  const all=series.flatMap(s=>s.data).filter(v=>v!==null && v!==undefined);
+  const min=0, max=Math.ceil(Math.max(...all)/100)*100;
+  ctx.strokeStyle='rgba(148,163,184,.24)'; ctx.lineWidth=1; ctx.fillStyle='#94a3b8'; ctx.font='12px Tahoma';
+  for(let i=0;i<=5;i++){
+    const y=pad.t+(H-pad.t-pad.b)*i/5; const val=max-(max-min)*i/5;
+    ctx.beginPath(); ctx.moveTo(pad.l,y); ctx.lineTo(W-pad.r,y); ctx.stroke(); ctx.fillText(fmt(val),8,y+4);
+  }
+  months.forEach((m,i)=>{ const x=pad.l+(W-pad.l-pad.r)*i/(months.length-1); ctx.fillText(m,x-12,H-28); });
+
+  // วาดเส้นและจุดข้อมูล
+  series.forEach((s,si)=>{
+    ctx.strokeStyle=colors[si%colors.length]; ctx.fillStyle=colors[si%colors.length]; ctx.lineWidth=3; ctx.beginPath();
+    let started=false;
+    s.data.forEach((v,i)=>{
+      if(v==null) {started=false; return;}
+      const x=pad.l+(W-pad.l-pad.r)*i/(months.length-1); const y=pad.t+(H-pad.t-pad.b)*(1-(v-min)/(max-min));
+      if(!started){ctx.moveTo(x,y); started=true;} else ctx.lineTo(x,y);
+    });
+    ctx.stroke();
+    s.data.forEach((v,i)=>{
+      if(v==null) return;
+      const x=pad.l+(W-pad.l-pad.r)*i/(months.length-1); const y=pad.t+(H-pad.t-pad.b)*(1-(v-min)/(max-min));
+      ctx.beginPath(); ctx.arc(x,y,4,0,Math.PI*2); ctx.fill();
+    });
+  });
+
+  // แสดงค่าตัวเลขบนจุดข้อมูล (ลดความถี่อัตโนมัติเมื่อมีหลายเส้น เพื่อไม่ให้ทับกันมากเกินไป)
+  ctx.font=isAllRoom?'10px Tahoma':'11px Tahoma';
+  ctx.textAlign='center';
+  series.forEach((s,si)=>{
+    ctx.fillStyle=colors[si%colors.length];
+    s.data.forEach((v,i)=>{
+      if(v==null) return;
+      if(isAllRoom && i % 2 === 1) return;
+      const x=pad.l+(W-pad.l-pad.r)*i/(months.length-1); const y=pad.t+(H-pad.t-pad.b)*(1-(v-min)/(max-min));
+      const offset = (si % 2 === 0 ? -10 : 16) + Math.floor(si/2)*2;
+      ctx.fillText(Number(v).toFixed(2), x, y + offset);
+    });
+  });
+  ctx.textAlign='left';
+
+  // Legend แบบตัดบรรทัด เพื่อให้แสดงประเภทห้องครบทุกประเภท
+  let lx=pad.l, ly=18; ctx.font='12px Tahoma';
+  series.forEach((s,si)=>{
+    const labelWidth = ctx.measureText(s.label).width + 46;
+    if(lx + labelWidth > W - pad.r){ lx = pad.l; ly += 22; }
+    ctx.fillStyle=colors[si%colors.length]; ctx.fillRect(lx,ly-9,18,4);
+    ctx.fillStyle='#e5e7eb'; ctx.fillText(s.label,lx+24,ly-5);
+    lx += labelWidth + 18;
+  });
+}
+function drawBar(canvas) {
+  const ctx=canvas.getContext('2d'), W=canvas.width, H=canvas.height; ctx.clearRect(0,0,W,H);
+  const pad={l:170,r:22,t:24,b:28}; const data=roomTypes.map(r=>({room:r, v67:avgByType[r]['2567']||0, v68:avgByType[r]['2568']||0}));
+  const max=Math.ceil(Math.max(...data.flatMap(d=>[d.v67,d.v68]))/50)*50;
+  ctx.font='12px Tahoma'; ctx.fillStyle='#94a3b8'; ctx.strokeStyle='rgba(148,163,184,.24)';
+  for(let i=0;i<=4;i++){ const x=pad.l+(W-pad.l-pad.r)*i/4; ctx.beginPath(); ctx.moveTo(x,pad.t); ctx.lineTo(x,H-pad.b); ctx.stroke(); ctx.fillText(fmt(max*i/4),x-18,H-8); }
+  const rowH=(H-pad.t-pad.b)/data.length;
+  data.forEach((d,i)=>{ const y=pad.t+i*rowH+8; ctx.fillStyle='#e5e7eb'; ctx.fillText(d.room,8,y+18); [['v67',colors[0]],['v68',colors[1]]].forEach((pair,j)=>{ const val=d[pair[0]]; const bw=(W-pad.l-pad.r)*val/max; const by=y+j*18; ctx.fillStyle=pair[1]; ctx.fillRect(pad.l,by,bw,12); ctx.fillStyle='#e5e7eb'; ctx.fillText(fmt(val),pad.l+bw+5,by+10); }); });
+  ctx.fillStyle=colors[0]; ctx.fillRect(8,H-18,14,4); ctx.fillStyle='#e5e7eb'; ctx.fillText('2567',28,H-14); ctx.fillStyle=colors[1]; ctx.fillRect(70,H-18,14,4); ctx.fillStyle='#e5e7eb'; ctx.fillText('2568',90,H-14);
+}
+function renderTable() {
+ const table=document.getElementById('summaryTable'); table.innerHTML='<thead><tr><th>ประเภทห้อง</th><th>เฉลี่ย 2567</th><th>เฉลี่ย 2568</th><th>เปลี่ยนแปลง YoY</th></tr></thead><tbody></tbody>'; const tb=table.querySelector('tbody');
+ roomTypes.forEach(r=>{ const y=avgByType[r].yoy; const cls=y>0?'up':'down'; tb.insertAdjacentHTML('beforeend',`<tr><td>${r}</td><td>${fmt(avgByType[r]['2567'])}</td><td>${fmt(avgByType[r]['2568'])}</td><td><span class="pill ${cls}">${pct(y)}</span></td></tr>`); });
+}
+function update() {
+ document.getElementById('avg67').textContent=fmt(summary['2567'].overallAvg);
+ document.getElementById('avg68').textContent=fmt(summary['2568'].overallAvg);
+ const yoy=(summary['2568'].overallAvg-summary['2567'].overallAvg)/summary['2567'].overallAvg;
+ document.getElementById('yoy').textContent=pct(yoy);
+ document.getElementById('yoy').style.color=yoy>0?'#fecdd3':'#bbf7d0';
+ const top=roomTypes.map(r=>[r,avgByType[r]['2568']]).sort((a,b)=>b[1]-a[1])[0];
+ document.getElementById('topType').textContent=top[0]; document.getElementById('topTypeNote').textContent=fmt(top[1])+' บาท/RN';
+ let series, title;
+ const mainCharts=document.getElementById('mainCharts');
+ const yearSplitCharts=document.getElementById('yearSplitCharts');
+ if(view==='all') {
+   mainCharts.style.display='none';
+   yearSplitCharts.style.display='grid';
+   drawLine(document.getElementById('lineChart67'), getAllRoomSeriesByYear(2567), 'รวมทุกประเภทห้อง ปี 2567');
+   drawLine(document.getElementById('lineChart68'), getAllRoomSeriesByYear(2568), 'รวมทุกประเภทห้อง ปี 2568');
+   drawBar(document.getElementById('barChart'));
+   renderTable();
+   return;
+ }
+ mainCharts.style.display='grid';
+ yearSplitCharts.style.display='none';
+ if(view==='average') { series=getAvgSeries(); title='กราฟเส้นค่าเฉลี่ยรวมรายเดือน 2567 vs 2568'; }
+ else { const room=roomSelect.value; series=getSeriesForRoom(room); title='กราฟเส้นเปรียบเทียบ '+room+' ปี 2567 vs 2568'; }
+ document.getElementById('lineTitle').textContent=title; drawLine(document.getElementById('lineChart'), series, title); drawBar(document.getElementById('barChart')); renderTable();
+}
+document.querySelectorAll('button[data-view]').forEach(btn=>btn.addEventListener('click',()=>{ document.querySelectorAll('button[data-view]').forEach(b=>b.classList.remove('active')); btn.classList.add('active'); view=btn.dataset.view; update(); }));
+roomSelect.addEventListener('change',()=>{ view='selected'; document.querySelectorAll('button[data-view]').forEach(b=>b.classList.toggle('active', b.dataset.view==='selected')); update(); });
+update();
+</script>
+</body>
+</html>
